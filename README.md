@@ -1,6 +1,8 @@
 > Maps use MapLibre with CARTO without a token. To use Mapbox, set your own `mapbox_token` in `config.yml` or `VITE_MAPBOX_TOKEN` at build time; the Mapbox renderer requires a valid token even with third-party tiles.
 
-> This fork powers https://run.zerosrat.dev with the Dashboard theme. Themes and the example goals can be configured in `config.yml`; set your own goals before switching. Personal activity data is maintained separately from upstream code.
+> This fork powers https://zerosrat.dev/run/ with the Dashboard theme. Themes and the example goals can be configured in `config.yml`; set your own goals before switching. Personal activity data is maintained separately from upstream code.
+
+Vercel builds this fork with `pnpm build --base=/run/ --outDir=dist/run` and serves `dist`. The Netlify blog proxies `/run/*` to `https://run.zerosrat.dev/run/:splat`, preserving the prefix for assets and client routes. Keep this origin serving content (do not redirect it back to the blog, which would create a proxy loop). Local development still uses `/` by default; use `PATH_PREFIX=/run pnpm dev` to test the deployment prefix.
 
 ## Note
 
@@ -112,7 +114,7 @@ English | [简体中文](https://github.com/yihong0618/running_page/blob/master/
 | [Ryan](https://github.com/85Ryan)                    | <https://85ryan.github.io/gooorun/>            | Strava      |
 | [PPZ](https://github.com/8824PPZ)                    | <https://run.dudubbbbbbbbb.top/>               | Strava      |
 | [Yer1k](https://github.com/Yer1k)                    | <https://running.yer1k.com/>                   | Strava      |
-| [AlienVision](https://github.com/weaming)            | <https://run.drink.cafe/>                      | Strava      |
+| [AlienVision](https://github.com/weaming)            | <https://run.bitsflow.org/>                      | Strava      |
 | [闻笑忘](https://wenxiaowan.com)                     | <https://wenxiaowan.com>                       | 苹果健身    |
 | [Vensent](https://github.com/Vensent)                | <https://vensent.github.io/workouts_page/>     | Garmin      |
 | [Zeonsing](https://github.com/NoonieBao)             | <https://run.jogzeal.com/>                     | Coros       |
@@ -224,6 +226,32 @@ python run_page/strava_web_sync.py <JWT> --days 7 --only-run
 - Optional Variable `STRAVA_WEB_DAYS` (optional override; when unset, resume from the latest saved activity with a 7-day overlap, or import all history for an empty database)
 
 > ⚠️ The JWT expires in ~30 days. Refresh `STRAVA_JWT` by re-copying it from the browser when it does.
+
+## Health Auto Export
+
+Import running workouts from Apple Health using a [Health Auto Export Workouts JSON v2](https://help.healthyapps.dev/en/health-auto-export/export-format/workouts/) file or a directory of exports.
+
+1. In Health Auto Export, select **Workouts**, **JSON**, and **Version 2**. Include distance and enable **Include Route Data** for outdoor maps. Disable localized units. Treadmill runs can be imported without GPS.
+2. After installing the Python dependencies, run the importer from the repository root.
+
+   ```bash
+   python run_page/health_auto_export_sync.py /path/to/workouts.json
+   ```
+
+The importer updates the activity database and regenerates `src/static/activities.json`. It uses the export's workout duration for moving time and the difference between the start and end timestamps for elapsed time. Repeated exports of the same workout update its existing record. The importer checks existing runs by start time, distance, and duration and keeps the existing record when it finds a match. Use the optional `--since 2026-01-01T00:00:00+08:00` to limit the import window. Use `--db` and `--output` to try the import without touching existing data.
+
+Set the route privacy ranges before importing. The importer applies them before storing GPS routes in SQLite and saves a digest of each workout ID. Reimport the original export to restore points after reducing a privacy range.
+
+Keep raw exports outside the repository. Check the generated JSON and map before publishing, especially where routes start or end. For automation, run the same command against a local directory after your export files have arrived.
+
+### Daily Google Drive sync with GitHub Actions
+
+1. In Health Auto Export, create a [Google Drive automation](https://help.healthyapps.dev/en/health-auto-export/automations/google-drive/) for Workouts in JSON Version 2. Choose a dedicated folder and manually upload a sample.
+2. Enable the Drive API in Google Cloud, create a dedicated service account and JSON key, and share the export folder with that account as Viewer.
+3. In your repository's Settings → Secrets and variables → Actions, store the key JSON as the secret `HAE_DRIVE_SERVICE_ACCOUNT_JSON`. Store the export folder ID (after `/folders/` in its URL) as `HAE_DRIVE_FOLDER_ID`, either as a secret or a variable.
+4. Manually run Run Data Sync with **Verify Google Drive import without publishing** enabled. Once it passes, set the repository variable `RUN_TYPE` to `health_auto_export` to use the existing daily schedule.
+
+The workflow reads JSON files from the dedicated folder and cleans up the downloaded exports on exit. Preview mode uses a temporary database and skips pushing data and publishing the site.
 
 ## TUI (Terminal UI)
 
